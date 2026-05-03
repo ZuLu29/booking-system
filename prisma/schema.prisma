@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  REJECTED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  REFUNDED
+}
+
+model User {
+  id        String     @id @default(uuid())
+  email     String     @unique
+  name      String
+  phone     String?
+  role      Role       @default(USER)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  bookings  Booking[]
+  auditLogs AuditLog[]
+}
+
+model Room {
+  id              String    @id @default(uuid())
+  name            String
+  slug            String    @unique
+  description     String
+  capacity        Int
+  bedrooms        Int       @default(1)
+  bathrooms       Int       @default(1)
+  pricePerNight   Decimal   @db.Decimal(10, 2)
+  weekendPrice    Decimal?  @db.Decimal(10, 2)
+  extraPersonFee  Decimal?  @db.Decimal(10, 2)
+  maxExtraPersons Int       @default(0)
+  amenities       String[]
+  photos          String[]
+  isActive        Boolean   @default(true)
+  sortOrder       Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  bookings        Booking[]
+  blockedDates    BlockedDate[]
+}
+
+model Booking {
+  id              String        @id @default(uuid())
+  referenceCode   String        @unique
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id])
+  roomId          String
+  room            Room          @relation(fields: [roomId], references: [id])
+
+  guestName       String
+  guestEmail      String
+  guestPhone      String
+  guestAddress    String?
+  numGuests       Int
+  specialRequests String?
+
+  checkIn         DateTime      @db.Date
+  checkOut        DateTime      @db.Date
+  nights          Int
+
+  subtotal        Decimal       @db.Decimal(10, 2)
+  extraFees       Decimal       @default(0) @db.Decimal(10, 2)
+  discount        Decimal       @default(0) @db.Decimal(10, 2)
+  totalAmount     Decimal       @db.Decimal(10, 2)
+  reservationFee  Decimal       @db.Decimal(10, 2)
+
+  status          BookingStatus @default(PENDING)
+  paymentStatus   PaymentStatus @default(UNPAID)
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  payments        Payment[]
+
+  @@index([checkIn, checkOut])
+  @@index([roomId, status])
+}
+
+model Payment {
+  id            String   @id @default(uuid())
+  bookingId     String
+  booking       Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount        Decimal  @db.Decimal(10, 2)
+  method        String   // "GCASH" | "BANK_TRANSFER" | "CASH"
+  referenceNo   String?
+  proofUrl      String?
+  verified      Boolean  @default(false)
+  verifiedAt    DateTime?
+  verifiedBy    String?
+  notes         String?
+  createdAt     DateTime @default(now())
+}
+
+model BlockedDate {
+  id        String   @id @default(uuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([roomId, startDate, endDate])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+}
